@@ -77,7 +77,7 @@ use bdk_wallet::{
     KeychainKind, Wallet,
 };
 pub use bip157::Builder;
-use bip157::{chain::ChainState, HashCheckpoint, Network};
+use bip157::{chain::ChainState, BlockHash, Checkpoint, Network};
 
 use crate::{
     state::Idle, LightClient, LoggingSubscribers, SyncConfig, SyncPolicy, SyncPolicyType,
@@ -268,7 +268,7 @@ impl<'a> WalletsBuilder<'a> {
                 SyncPolicy::SyncFromLast => Some(walk_back_max_reorg(wallet.latest_checkpoint())),
                 SyncPolicy::Recovery { cp } => Some(*cp),
             })
-            .min();
+            .min_by_key(|cp| cp.height());
         builder = match sync_start {
             Some(cp) => builder.chain_state(ChainState::Checkpoint(cp)),
             None => builder
@@ -314,22 +314,27 @@ fn external_descriptor_id(wallet: &Wallet) -> DescriptorId {
         .descriptor_id()
 }
 
-fn new_wallet_anchor(network: Network) -> HashCheckpoint {
+fn new_wallet_anchor(network: Network) -> Checkpoint {
     match network {
-        Network::Bitcoin => HashCheckpoint::taproot_activation(),
-        net => HashCheckpoint::from_genesis(net),
+        Network::Bitcoin => Checkpoint::new(
+            709_631,
+            "000000000000000000013712fc242ee6dd28476d0e9c931c75f83e6974c6bccc"
+                .parse::<BlockHash>()
+                .expect("valid block hash"),
+        ),
+        net => Checkpoint::from_genesis(net),
     }
 }
 
 /// Walk back 7 blocks in case the last sync was an orphan block.
-fn walk_back_max_reorg(checkpoint: CheckPoint) -> HashCheckpoint {
-    let mut ret_cp = HashCheckpoint::new(checkpoint.height(), checkpoint.hash());
+fn walk_back_max_reorg(checkpoint: CheckPoint) -> Checkpoint {
+    let mut ret_cp = Checkpoint::new(checkpoint.height(), checkpoint.hash());
     let cp_iter = checkpoint.iter();
     for (index, next) in cp_iter.enumerate() {
         if index > IMPOSSIBLE_REORG_DEPTH {
             return ret_cp;
         }
-        ret_cp = HashCheckpoint::new(next.height(), next.hash());
+        ret_cp = Checkpoint::new(next.height(), next.hash());
     }
     ret_cp
 }

@@ -1,5 +1,5 @@
 use bdk_kyoto::builder::{Builder, BuilderExt};
-use bdk_kyoto::{HashCheckpoint, Info, Receiver, SyncConfig, Warning};
+use bdk_kyoto::{Checkpoint, Info, Receiver, SyncConfig, Warning};
 use bdk_wallet::bitcoin::Network;
 use bdk_wallet::{KeychainKind, Wallet};
 use tokio::select;
@@ -55,8 +55,8 @@ async fn main() -> anyhow::Result<()> {
         .network(NETWORK)
         .create_wallet_no_persist()?;
 
-    let checkpoint = HashCheckpoint::from_genesis(NETWORK);
-    let start_height = checkpoint.height;
+    let checkpoint = Checkpoint::from_genesis(NETWORK);
+    let start_height = checkpoint.height();
     let sync_config = SyncConfig::wallet_recovery_sync(checkpoint).build();
 
     // The light client builder handles the logic of inserting the SPKs

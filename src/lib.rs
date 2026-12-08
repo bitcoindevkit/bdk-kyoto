@@ -54,15 +54,12 @@ use bip157::IndexedBlock;
 use bip157::ScriptBuf;
 #[doc(inline)]
 pub use bip157::{
-    BlockHash, ClientError, FeeRate, HashCheckpoint, Info, Node, RejectPayload, RejectReason,
-    Requester, TrustedPeer, Warning, Wtxid,
+    BlockHash, Checkpoint, ClientError, FeeRate, Info, Node, Requester, TrustedPeer, Warning, Wtxid,
 };
-use bip157::{Event, EventReceiver, SyncUpdate};
+use bip157::{Event, EventReceiver};
 
 #[doc(inline)]
 pub use bip157::Receiver;
-#[doc(inline)]
-pub use bip157::UnboundedReceiver;
 
 #[doc(inline)]
 pub use builder::BuilderExt;
@@ -356,10 +353,7 @@ impl<W: Wallets> UpdateSubscriber<W> {
                         }
                     }
                 }
-                Event::FiltersSynced(SyncUpdate {
-                    tip: _,
-                    recent_history: _,
-                }) => {
+                Event::FiltersSynced(_) => {
                     self.blocks_since_update = 0;
                     return Ok(None);
                 }
@@ -380,7 +374,7 @@ impl<W: Wallets> UpdateSubscriber<W> {
                 self.pending_block = None;
                 return Ok(());
             }
-            Err(FetchBlockError::RecvError) if self.requester.is_running() => {
+            Err(FetchBlockError::Recv) if self.requester.is_running() => {
                 self.pending_block = None;
                 return Ok(());
             }
@@ -565,7 +559,7 @@ impl SyncPolicyType for sync_policy::RecoverFromCheckpoint {}
 #[derive(Debug, Clone, Copy)]
 enum SyncPolicy {
     NewWallet,
-    Recovery { cp: HashCheckpoint },
+    Recovery { cp: Checkpoint },
     SyncFromLast,
 }
 
@@ -618,10 +612,10 @@ impl SyncConfig<SyncFromLastCheckpoint> {
     ///
     /// # Arguments
     ///
-    /// - `cp`: [`HashCheckpoint`]: The point in the blockchain to begin the recovery. This is the
+    /// - `cp`: [`Checkpoint`]: The point in the blockchain to begin the recovery. This is the
     ///   expected first use of the wallet.
     pub fn wallet_recovery_sync(
-        cp: HashCheckpoint,
+        cp: Checkpoint,
     ) -> SyncConfigBuilder<sync_policy::RecoverFromCheckpoint> {
         SyncConfigBuilder {
             policy: SyncPolicy::Recovery { cp },

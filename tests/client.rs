@@ -7,7 +7,7 @@ use std::time::Duration;
 use tokio::time;
 
 use bdk_kyoto::builder::{Builder, BuilderExt};
-use bdk_kyoto::{HashCheckpoint, LightClient, SyncConfig, TrustedPeer};
+use bdk_kyoto::{Checkpoint, LightClient, SyncConfig, TrustedPeer};
 use bdk_testenv::bitcoincore_rpc::RpcApi;
 use bdk_testenv::bitcoind;
 use bdk_testenv::TestEnv;
@@ -48,7 +48,7 @@ fn init_node(
     let peer = env.bitcoind.params.p2p_socket.unwrap();
     let ip: IpAddr = (*peer.ip()).into();
     let port = peer.port();
-    let peer: TrustedPeer = (ip, Some(port)).into();
+    let peer: TrustedPeer = (ip, port).into();
     Ok(Builder::new(Network::Regtest)
         .add_peer(peer)
         .required_peers(1)
@@ -364,7 +364,7 @@ async fn two_wallets_can_update() -> anyhow::Result<()> {
     let peer = env.bitcoind.params.p2p_socket.unwrap();
     let ip: IpAddr = (*peer.ip()).into();
     let port = peer.port();
-    let peer: TrustedPeer = (ip, Some(port)).into();
+    let peer: TrustedPeer = (ip, port).into();
     let client = Builder::new(Network::Regtest)
         .add_peer(peer)
         .required_peers(1)
@@ -432,7 +432,7 @@ async fn new_wallet_does_not_move_sync_start() -> anyhow::Result<()> {
 
     let peer = env.bitcoind.params.p2p_socket.unwrap();
     let ip: IpAddr = (*peer.ip()).into();
-    let peer: TrustedPeer = (ip, Some(peer.port())).into();
+    let peer: TrustedPeer = (ip, peer.port()).into();
     let client = Builder::new(Network::Regtest)
         .add_peer(peer)
         .required_peers(1)
@@ -506,7 +506,7 @@ fn init_node_with_config<P: SyncPolicyType>(
 ) -> anyhow::Result<LightClient<Idle, Single>> {
     let peer = env.bitcoind.params.p2p_socket.unwrap();
     let ip: IpAddr = (*peer.ip()).into();
-    let peer: TrustedPeer = (ip, Some(peer.port())).into();
+    let peer: TrustedPeer = (ip, peer.port()).into();
     Ok(Builder::new(Network::Regtest)
         .add_peer(peer)
         .required_peers(1)
@@ -617,7 +617,7 @@ async fn recover_after_payments(
     wait_for_height(&env, 101 + blocks.len() as u32).await?;
 
     let genesis = env.rpc_client().get_block_hash(0)?;
-    let sync_config = SyncConfig::wallet_recovery_sync(HashCheckpoint::new(0, genesis)).build();
+    let sync_config = SyncConfig::wallet_recovery_sync(Checkpoint::new(0, genesis)).build();
     let client = init_node_with_config(&env, &wallet, sync_config)?;
     let (client, _, mut update_subscriber) = client.subscribe();
     let client = client.start();
@@ -688,14 +688,14 @@ async fn update_is_emitted_every_n_blocks() -> anyhow::Result<()> {
 
     let peer = env.bitcoind.params.p2p_socket.unwrap();
     let ip: IpAddr = (*peer.ip()).into();
-    let peer: TrustedPeer = (ip, Some(peer.port())).into();
+    let peer: TrustedPeer = (ip, peer.port()).into();
     let genesis = env.rpc_client().get_block_hash(0)?;
     let client = Builder::new(Network::Regtest)
         .add_peer(peer)
         .required_peers(1)
         .wallet(
             &wallet,
-            SyncConfig::wallet_recovery_sync(HashCheckpoint::new(0, genesis)).build(),
+            SyncConfig::wallet_recovery_sync(Checkpoint::new(0, genesis)).build(),
         )
         .emit_update_every_n_blocks(25)
         .build()?;
