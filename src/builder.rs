@@ -77,7 +77,7 @@ use bdk_wallet::{
     KeychainKind, Wallet,
 };
 pub use bip157::Builder;
-use bip157::{chain::ChainState, BlockHash, Checkpoint, Network};
+use bip157::{chain::ChainState, Checkpoint, Network, Snapshot};
 
 use crate::{
     state::Idle, LightClient, LoggingSubscribers, SyncConfig, SyncPolicy, SyncPolicyType,
@@ -121,7 +121,7 @@ impl BuilderExt for Builder {
         match sync_config.0 {
             SyncPolicy::NewWallet => {
                 self = self
-                    .chain_state(ChainState::Checkpoint(new_wallet_anchor(network)))
+                    .chain_state(new_wallet_anchor(network))
                     .headers_only_sync();
             }
             SyncPolicy::SyncFromLast => {
@@ -272,7 +272,7 @@ impl<'a> WalletsBuilder<'a> {
         builder = match sync_start {
             Some(cp) => builder.chain_state(ChainState::Checkpoint(cp)),
             None => builder
-                .chain_state(ChainState::Checkpoint(new_wallet_anchor(network)))
+                .chain_state(new_wallet_anchor(network))
                 .headers_only_sync(),
         };
         let (node, client) = builder.build();
@@ -314,15 +314,10 @@ fn external_descriptor_id(wallet: &Wallet) -> DescriptorId {
         .descriptor_id()
 }
 
-fn new_wallet_anchor(network: Network) -> Checkpoint {
+fn new_wallet_anchor(network: Network) -> ChainState {
     match network {
-        Network::Bitcoin => Checkpoint::new(
-            709_631,
-            "000000000000000000013712fc242ee6dd28476d0e9c931c75f83e6974c6bccc"
-                .parse::<BlockHash>()
-                .expect("valid block hash"),
-        ),
-        net => Checkpoint::from_genesis(net),
+        Network::Bitcoin => ChainState::Snapshot(Snapshot::taproot_activation()),
+        net => ChainState::Snapshot(Snapshot::genesis(net)),
     }
 }
 
