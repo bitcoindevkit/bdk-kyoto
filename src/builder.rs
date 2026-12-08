@@ -128,8 +128,8 @@ impl BuilderExt for Builder {
                 let sync_start = walk_back_max_reorg(wallet.latest_checkpoint());
                 self = self.chain_state(ChainState::Checkpoint(sync_start));
             }
-            SyncPolicy::Recovery { cp } => {
-                self = self.chain_state(ChainState::Checkpoint(cp));
+            SyncPolicy::Recovery { start } => {
+                self = self.chain_state(start);
             }
         }
         let (node, client) = self.build();
@@ -265,12 +265,17 @@ impl<'a> WalletsBuilder<'a> {
             .iter()
             .filter_map(|(wallet, policy)| match policy {
                 SyncPolicy::NewWallet => None,
-                SyncPolicy::SyncFromLast => Some(walk_back_max_reorg(wallet.latest_checkpoint())),
-                SyncPolicy::Recovery { cp } => Some(*cp),
+                SyncPolicy::SyncFromLast => Some(ChainState::Checkpoint(walk_back_max_reorg(
+                    wallet.latest_checkpoint(),
+                ))),
+                SyncPolicy::Recovery { start } => Some(start.clone()),
             })
-            .min_by_key(|cp| cp.height());
+            .min_by_key(|start| match start {
+                ChainState::Snapshot(snapshot) => snapshot.start_height(),
+                ChainState::Checkpoint(cp) => cp.height(),
+            });
         builder = match sync_start {
-            Some(cp) => builder.chain_state(ChainState::Checkpoint(cp)),
+            Some(start) => builder.chain_state(start),
             None => builder
                 .chain_state(new_wallet_anchor(network))
                 .headers_only_sync(),

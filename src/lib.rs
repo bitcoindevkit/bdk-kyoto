@@ -54,7 +54,8 @@ use bip157::IndexedBlock;
 use bip157::ScriptBuf;
 #[doc(inline)]
 pub use bip157::{
-    BlockHash, Checkpoint, ClientError, FeeRate, Info, Node, Requester, TrustedPeer, Warning, Wtxid,
+    chain::ChainState, BlockHash, Checkpoint, ClientError, FeeRate, Info, Node, Requester,
+    Snapshot, TrustedPeer, Warning, Wtxid,
 };
 use bip157::{Event, EventReceiver};
 
@@ -556,15 +557,15 @@ impl SyncPolicyType for sync_policy::NewWallet {}
 impl SyncPolicyType for sync_policy::SyncFromLastCheckpoint {}
 impl SyncPolicyType for sync_policy::RecoverFromCheckpoint {}
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 enum SyncPolicy {
     NewWallet,
-    Recovery { cp: Checkpoint },
+    Recovery { start: ChainState },
     SyncFromLast,
 }
 
 /// The configuration for a sync with the blockchain.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct SyncConfig<P: SyncPolicyType>(SyncPolicy, core::marker::PhantomData<P>);
 
 /// Build a new [`SyncConfig`].
@@ -612,13 +613,14 @@ impl SyncConfig<SyncFromLastCheckpoint> {
     ///
     /// # Arguments
     ///
-    /// - `cp`: [`Checkpoint`]: The point in the blockchain to begin the recovery. This is the
-    ///   expected first use of the wallet.
+    /// - `start`: [`ChainState`]: The point in the blockchain to begin the recovery. This is the
+    ///   expected first use of the wallet. Prefer [`ChainState::Snapshot`] where the headers are
+    ///   known.
     pub fn wallet_recovery_sync(
-        cp: Checkpoint,
+        start: ChainState,
     ) -> SyncConfigBuilder<sync_policy::RecoverFromCheckpoint> {
         SyncConfigBuilder {
-            policy: SyncPolicy::Recovery { cp },
+            policy: SyncPolicy::Recovery { start },
             _marker: core::marker::PhantomData,
         }
     }
