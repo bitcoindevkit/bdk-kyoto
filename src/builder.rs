@@ -77,7 +77,7 @@ use bdk_wallet::{
     KeychainKind, Wallet,
 };
 pub use bip157::Builder;
-use bip157::{chain::ChainState, HashCheckpoint, Network};
+use bip157::{chain::ChainState, Checkpoint, Network, Snapshot};
 
 use crate::{
     state::Idle, LightClient, LoggingSubscribers, SyncConfig, SyncPolicy, SyncPolicyType,
@@ -121,15 +121,15 @@ impl BuilderExt for Builder {
         match sync_config.0 {
             SyncPolicy::NewWallet => {
                 self = self
-                    .chain_state(ChainState::Checkpoint(new_wallet_anchor(network)))
+                    .chain_state(new_wallet_anchor(network))
                     .headers_only_sync();
             }
             SyncPolicy::SyncFromLast => {
                 let sync_start = walk_back_max_reorg(wallet.latest_checkpoint());
                 self = self.chain_state(ChainState::Checkpoint(sync_start));
             }
-            SyncPolicy::Recovery { cp } => {
-                self = self.chain_state(ChainState::Checkpoint(cp));
+            SyncPolicy::Recovery { start } => {
+                self = self.chain_state(start);
             }
         }
         let (node, client) = self.build();
@@ -265,14 +265,19 @@ impl<'a> WalletsBuilder<'a> {
             .iter()
             .filter_map(|(wallet, policy)| match policy {
                 SyncPolicy::NewWallet => None,
-                SyncPolicy::SyncFromLast => Some(walk_back_max_reorg(wallet.latest_checkpoint())),
-                SyncPolicy::Recovery { cp } => Some(*cp),
+                SyncPolicy::SyncFromLast => Some(ChainState::Checkpoint(walk_back_max_reorg(
+                    wallet.latest_checkpoint(),
+                ))),
+                SyncPolicy::Recovery { start } => Some(start.clone()),
             })
-            .min();
+            .min_by_key(|start| match start {
+                ChainState::Snapshot(snapshot) => snapshot.start_height(),
+                ChainState::Checkpoint(cp) => cp.height(),
+            });
         builder = match sync_start {
-            Some(cp) => builder.chain_state(ChainState::Checkpoint(cp)),
+            Some(start) => builder.chain_state(start),
             None => builder
-                .chain_state(ChainState::Checkpoint(new_wallet_anchor(network)))
+                .chain_state(new_wallet_anchor(network))
                 .headers_only_sync(),
         };
         let (node, client) = builder.build();
@@ -314,22 +319,22 @@ fn external_descriptor_id(wallet: &Wallet) -> DescriptorId {
         .descriptor_id()
 }
 
-fn new_wallet_anchor(network: Network) -> HashCheckpoint {
+fn new_wallet_anchor(network: Network) -> ChainState {
     match network {
-        Network::Bitcoin => HashCheckpoint::taproot_activation(),
-        net => HashCheckpoint::from_genesis(net),
+        Network::Bitcoin => ChainState::Snapshot(Snapshot::taproot_activation()),
+        net => ChainState::Snapshot(Snapshot::genesis(net)),
     }
 }
 
 /// Walk back 7 blocks in case the last sync was an orphan block.
-fn walk_back_max_reorg(checkpoint: CheckPoint) -> HashCheckpoint {
-    let mut ret_cp = HashCheckpoint::new(checkpoint.height(), checkpoint.hash());
+fn walk_back_max_reorg(checkpoint: CheckPoint) -> Checkpoint {
+    let mut ret_cp = Checkpoint::new(checkpoint.height(), checkpoint.hash());
     let cp_iter = checkpoint.iter();
     for (index, next) in cp_iter.enumerate() {
         if index > IMPOSSIBLE_REORG_DEPTH {
             return ret_cp;
         }
-        ret_cp = HashCheckpoint::new(next.height(), next.hash());
+        ret_cp = Checkpoint::new(next.height(), next.hash());
     }
     ret_cp
 }
