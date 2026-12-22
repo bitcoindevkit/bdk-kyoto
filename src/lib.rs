@@ -375,7 +375,8 @@ impl<W: Wallets> UpdateSubscriber<W> {
                 self.pending_block = None;
                 return Ok(());
             }
-            Err(FetchBlockError::Recv) if self.requester.is_running() => {
+            Err(FetchBlockError::Reorged(reorged)) => {
+                debug_assert_eq!(reorged, hash);
                 self.pending_block = None;
                 return Ok(());
             }
